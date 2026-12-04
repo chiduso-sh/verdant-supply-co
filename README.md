@@ -98,7 +98,7 @@ on a real phone, are in [`mobile/README.md`](mobile/README.md).
 | --- | --- |
 | `npm run dev` | Dev server on :3000 |
 | `npm run build` | Production build (needs `DATABASE_URL` set — see note below) |
-| `npm test` | Unit tests (`node:test`, no extra framework) |
+| `npm test` | Unit and route-handler tests (`node:test`, no extra framework) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:push` | Push the schema to Neon |
 | `npm run db:seed` | Upsert the product catalogue |
@@ -322,8 +322,36 @@ providers means changing one function.
 npm test
 ```
 
-229 unit tests across the pure logic, run by CI on every pull request (see
-[Contributing](#contributing)):
+310 tests, run by CI on every pull request (see
+[Contributing](#contributing)): 229 unit tests over the pure logic, and 81
+route-handler tests over the HTTP API.
+
+### Route-handler tests
+
+The `tests/api-*.test.ts` files call the real route handlers against a real
+Postgres: [PGlite](https://pglite.dev), Postgres compiled to WASM and running
+in memory. The tables are created from `lib/db/schema.ts` by drizzle-kit, so
+they cannot drift from production's. No Docker, no network, no secrets. The
+harness is `tests/support/api-harness.ts`. It uses `node:test` module mocks to
+swap in three things, which is why `npm test` passes
+`--experimental-test-module-mocks`:
+
+- `@/lib/db`: the PGlite client.
+- `@/auth`: a stub session.
+- `@/lib/email`: a recorder instead of Brevo.
+
+| File | Guards |
+| --- | --- |
+| `tests/api-auth.test.ts` | Cookie and bearer both resolve to the user. Unknown, expired and revoked tokens are refused. CORS never sends `Allow-Credentials`. A 500 never leaks a message |
+| `tests/api-cart.test.ts` | One user cannot read or change another's cart. Name and price come only from `product`. Every mutation bumps `version`. The 99 cap applies, dead products drop out, and the merge follows the union/max rule |
+| `tests/api-orders.test.ts` | The price-tampering probe. Another user's order returns 404. The confirmation goes to the account's address. Buying the server cart empties it. Bad input writes nothing |
+| `tests/api-device-auth.test.ts` | The pairing flow end to end. One approval mints one token, owned by the approver. Denied, expired and replayed pairings mint nothing. A user cannot revoke someone else's device |
+| `tests/api-products.test.ts` | The public catalogue: columns, grouping, 404 on an unknown slug |
+
+They were checked by breaking each guarded rule in the source, for example
+dropping `userId` from an ownership `WHERE`, and confirming a test fails.
+
+### Unit tests
 
 | File | Covers |
 | --- | --- |
@@ -343,15 +371,16 @@ Stated plainly rather than implied by a coverage number:
 
 - **React components** have no tests. There is no DOM test environment
   configured; they are covered by `tsc` and a manual pass only.
-- **The database write itself** (`db.batch` in `lib/server/orders.ts` and
-  `lib/server/cart.ts`) is not tested. Every rule it applies is tested in
-  `lib/checkout.ts` and `lib/cart-merge.ts`, but the inserts need a live Neon
-  branch to exercise.
-- **The route handlers** have no automated tests. They were exercised by hand
-  against a live server — both credentials, cross-user access, price tampering,
-  the merge path and a full checkout from each client — but none of that is
-  codified. This is the biggest gap in the suite.
-- **The Auth.js Google flow** is not tested; it needs real OAuth credentials.
+- **The Neon driver itself.** The route tests run on PGlite, not Neon, and
+  `db.batch()` is replaced with BEGIN/COMMIT. That is the same all-or-nothing
+  behaviour, but not the same code path.
+- **The Auth.js Google flow and cookie validation** are not tested. They need
+  real OAuth credentials, and the route tests stub `auth()`. What is tested is
+  what the app does with the session it gets.
+- **The `/link` server action** is not called directly. Its tests go through
+  `approvePairing` / `denyPairing`, which the action wraps.
+- **The cart stream** is tested only for auth and its first event. The 1.5s
+  polling loop and the 55s self-close are not exercised.
 - **The mobile app** has no tests. It is covered by `tsc` and a manual pass.
 
 ## Contributing
