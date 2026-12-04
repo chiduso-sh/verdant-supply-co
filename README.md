@@ -5,14 +5,20 @@ that persists orders to Neon Postgres, and a confirmation email — plus an
 **Expo mobile app** (`mobile/`) that signs into the same account and shares the
 same cart live.
 
+**Live:** https://verdant-supply-co.vercel.app
+
 Built as an HNG assessment task. **No payment is processed** — see
 [Scope](#scope) below.
+
+> Google sign-in is in OAuth **Testing** mode, so only accounts on the
+> project's test-user list can sign in. Anyone else gets `access_denied`.
+> Browsing the catalogue and using the cart signed out works for everyone.
 
 ## Stack
 
 | Concern | Choice | Why |
 | --- | --- | --- |
-| Framework | Next.js 16 (App Router), React 19, TypeScript | Server actions and OAuth callbacks live in one deployable |
+| Framework | Next.js 16.5 (App Router), React 19, TypeScript | Server actions and OAuth callbacks live in one deployable |
 | Styling | Tailwind CSS v4 | No component-library install churn |
 | Database | Neon Postgres + Drizzle ORM | Serverless HTTP driver, typed schema, `drizzle-kit push` |
 | Auth | Auth.js v5 (`next-auth@5` beta) + Google, database sessions | Google-only, as specified |
@@ -153,7 +159,8 @@ compute from the same stale number and the second would be silently lost.
 `@auth/drizzle-adapter` inspects the Drizzle client at module load to determine
 its dialect — so the client cannot be constructed lazily. Set it in Vercel's
 environment variables as well as locally. Nothing connects during the build;
-the HTTP driver only opens a connection when a query runs.
+the HTTP driver only opens a connection when a query runs — which is also why
+CI can build with a placeholder URL and no real secret.
 
 ## The HTTP API
 
@@ -315,7 +322,8 @@ providers means changing one function.
 npm test
 ```
 
-229 unit tests across the pure logic:
+229 unit tests across the pure logic, run by CI on every pull request (see
+[Contributing](#contributing)):
 
 | File | Covers |
 | --- | --- |
@@ -346,6 +354,37 @@ Stated plainly rather than implied by a coverage number:
 - **The Auth.js Google flow** is not tested; it needs real OAuth credentials.
 - **The mobile app** has no tests. It is covered by `tsc` and a manual pass.
 
+## Contributing
+
+**`master` is protected: every change lands through a pull request.** Direct
+pushes and force-pushes are blocked, for admins too. No review approval is
+required, but CI must pass.
+
+CI (`.github/workflows/ci.yml`) runs on every PR and on every push to `master`,
+as two required checks:
+
+| Check | Runs |
+| --- | --- |
+| **Web (test, typecheck, build)** | `npm ci` → `npm test` → `npm run typecheck` → `npm run build` |
+| **Mobile (typecheck)** | `npm ci` → `npm run typecheck` in `mobile/`, which also typechecks the `../lib` modules the app imports |
+
+The build step gets a placeholder `DATABASE_URL` (see
+[the build note](#a-note-on-npm-run-build)), so CI holds no secrets. Vercel
+also builds a preview deployment for every PR, and merging to `master` deploys
+to production.
+
+PRs are merged with **rebase**, which keeps `master` linear and keeps each
+commit's message. Those messages explain the reasoning behind a change, not
+just the change itself. Keep it that way.
+
+**Stacked PRs:** retarget the upper PR to `master` *before* merging the one
+beneath it. Merging deletes the lower branch, and GitHub then closes the PR
+that was based on it rather than retargeting it.
+
+**`next dev` no longer writes `AGENTS.md`.** Since 16.5, Next generates that
+file into the repo root and re-creates it if deleted. `next.config.ts` turns
+both generators off (`agentRules`, `experimental.agentUpgrade`).
+
 ## Scope
 
 Built: catalogue, product pages, cart, Google sign-in gate at checkout,
@@ -362,7 +401,8 @@ rated.
 
 ## Deploying to Vercel
 
-1. Push to GitHub, import the repo in Vercel.
+1. Push to GitHub, import the repo in Vercel. From then on, each merge to
+   `master` deploys to production and each PR gets a preview.
 2. Add all of `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`,
    `AUTH_GOOGLE_SECRET`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`,
    `BREVO_SENDER_NAME` as environment variables, and set `AUTH_URL` to the
