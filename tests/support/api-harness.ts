@@ -54,6 +54,7 @@ const TABLES = [
   "cart_item",
   "api_token",
   "device_auth_request",
+  "rate_limit",
 ];
 
 /** Catalogue fixture. Prices are distinct so a wrong one is obvious. */
@@ -217,12 +218,13 @@ export async function call<P = Record<string, string>>(
     method?: string;
     path?: string;
     token?: string;
+    headers?: Record<string, string>;
     body?: unknown;
     params?: P;
     signal?: AbortSignal;
   } = {},
 ) {
-  const headers = new Headers();
+  const headers = new Headers(options.headers);
   if (options.token) headers.set("authorization", `Bearer ${options.token}`);
 
   let body: string | undefined;

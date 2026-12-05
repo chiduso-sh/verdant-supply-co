@@ -10,12 +10,14 @@
  *   approver.
  * - A denied, expired, consumed or unknown pairing never yields a token.
  * - A user can only list and revoke their own devices.
+ * - One network address cannot open pairings without limit.
  */
 
 import assert from "node:assert/strict";
 import { before, beforeEach, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { apiTokens, deviceAuthRequests } from "../lib/db/schema";
+import { apiTokens, deviceAuthRequests, rateLimits } from "../lib/db/schema";
+import { PAIRING_LIMIT } from "../lib/rate-limit";
 import { hashToken } from "../lib/tokens";
 import { call, startHarness, type Harness } from "./support/api-harness";
 
@@ -167,6 +169,70 @@ describe("pairing", () => {
       .set({ expiresAt: new Date(Date.now() - 1000) });
     await start();
     assert.equal((await h.db.select().from(deviceAuthRequests)).length, 1);
+  });
+});
+
+describe("pairing rate limit", () => {
+  const from = (address: string) =>
+    call(device.POST, {
+      method: "POST",
+      path: "/api/auth/device",
+      headers: { "x-vercel-forwarded-for": address },
+      body: { deviceName: "Pixel" },
+    });
+
+  const fillWindow = async (address: string) => {
+    for (let i = 0; i < PAIRING_LIMIT.max; i += 1) {
+      assert.equal((await from(address)).status, 201, `pairing ${i + 1} should pass`);
+    }
+  };
+
+  test("one pairing past the limit is a 429 that stores nothing", async () => {
+    await fillWindow("203.0.113.7");
+
+    const res = await from("203.0.113.7");
+    assert.equal(res.status, 429);
+    assert.equal(res.json.code, "rate_limited");
+    const retryAfter = Number(res.headers.get("retry-after"));
+    assert.ok(
+      Number.isInteger(retryAfter) && retryAfter > 0 && retryAfter <= PAIRING_LIMIT.windowMs / 1000,
+      `retry-after should be whole seconds within the window, got ${res.headers.get("retry-after")}`,
+    );
+    assert.equal(
+      (await h.db.select().from(deviceAuthRequests)).length,
+      PAIRING_LIMIT.max,
+      "a refused pairing must not write a pairing row",
+    );
+  });
+
+  test("a 429 still carries the CORS headers, so Expo web can read the message", async () => {
+    await fillWindow("203.0.113.7");
+    const res = await from("203.0.113.7");
+    assert.equal(res.status, 429);
+    assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  });
+
+  test("another address has its own allowance", async () => {
+    await fillWindow("203.0.113.7");
+    assert.equal((await from("198.51.100.20")).status, 201);
+  });
+
+  test("the allowance comes back when the window rolls over", async () => {
+    await fillWindow("203.0.113.7");
+    await h.db.update(rateLimits).set({
+      windowStart: new Date(Date.now() - PAIRING_LIMIT.windowMs - 1000),
+    });
+    assert.equal((await from("203.0.113.7")).status, 201);
+  });
+
+  test("addresses in one IPv6 /64 share an allowance", async () => {
+    // One home connection is handed a whole /64, so rotating the low bits
+    // must not buy a fresh allowance.
+    for (let i = 0; i < PAIRING_LIMIT.max; i += 1) {
+      assert.equal((await from(`2001:db8:1:2::${(i + 1).toString(16)}`)).status, 201);
+    }
+    assert.equal((await from("2001:db8:1:2:ffff:ffff:ffff:ffff")).status, 429);
+    assert.equal((await from("2001:db8:1:3::1")).status, 201, "a different /64 is separate");
   });
 });
 
