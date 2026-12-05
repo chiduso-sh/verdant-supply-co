@@ -31,12 +31,13 @@ const CORS_HEADERS: Record<string, string> = {
   "access-control-max-age": "86400",
 };
 
-/** An error carrying the status it should become. */
+/** An error carrying the status it should become, and any extra headers. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
     readonly code?: string,
+    readonly headers?: Record<string, string>,
   ) {
     super(message);
     this.name = "ApiError";
@@ -67,8 +68,12 @@ export function apiError(
   status: number,
   message: string,
   code?: string,
+  headers?: Record<string, string>,
 ): Response {
-  return json(code ? { error: message, code } : { error: message }, { status });
+  return json(code ? { error: message, code } : { error: message }, {
+    status,
+    headers,
+  });
 }
 
 /** Preflight. Each route re-exports this so none of them can forget it. */
@@ -137,7 +142,7 @@ export function route<Args extends unknown[]>(
       return await handler(request, ...args);
     } catch (error) {
       if (error instanceof ApiError) {
-        return apiError(error.status, error.message, error.code);
+        return apiError(error.status, error.message, error.code, error.headers);
       }
       if (error instanceof CartError) {
         return apiError(error.status, error.message);
