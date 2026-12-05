@@ -1,5 +1,7 @@
+import { PAIRING_LIMIT } from "@/lib/rate-limit";
 import { startPairing } from "@/lib/server/device-auth";
 import { json, readJsonObject, route } from "@/lib/server/http";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 
 export { OPTIONS } from "@/lib/server/http";
 
@@ -15,8 +17,13 @@ export { OPTIONS } from "@/lib/server/http";
  * link. Behind a proxy or a tunnel the request origin can be an internal
  * hostname the phone's browser cannot reach, and handing someone an
  * unreachable link is the failure mode this flow exists to avoid.
+ *
+ * Rate-limited per address (`PAIRING_LIMIT`) before anything else runs,
+ * because each call writes a row and nobody has to be signed in to make one.
+ * Over the limit is a 429 with `Retry-After`.
  */
 export const POST = route(async (request: Request) => {
+  await enforceRateLimit(request, PAIRING_LIMIT);
   const body = await readJsonObject(request);
   const deviceName =
     typeof body.deviceName === "string" ? body.deviceName : null;

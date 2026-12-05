@@ -217,6 +217,18 @@ export const deviceAuthRequests = pgTable("device_auth_request", {
     .defaultNow(),
 });
 
+/**
+ * Request counters for rate limiting, one row per scope and address. `key` is
+ * `scope:bucket`, for example `pairing:203.0.113.7`. The row is reused when a
+ * new window starts, so the table grows with distinct addresses, not with
+ * requests. See lib/server/rate-limit.ts.
+ */
+export const rateLimits = pgTable("rate_limit", {
+  key: text("key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull(),
+});
+
 export type Cart = typeof carts.$inferSelect;
 export type CartItem = typeof cartItems.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;

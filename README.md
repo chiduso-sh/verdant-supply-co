@@ -186,7 +186,7 @@ plumbing — JSON shape, error shape, auth, CORS, preflight — in
 | `/api/cart/stream` | GET | cookie | Server-sent events; what the web subscribes to |
 | `/api/orders` | GET, POST | required | `POST` with no `lines` buys the server cart |
 | `/api/orders/[id]` | GET | required | Ownership is in the `WHERE` clause |
-| `/api/auth/device` | POST | public | Open a pairing |
+| `/api/auth/device` | POST | public | Open a pairing. Rate-limited per address |
 | `/api/auth/device/token` | POST | pairing | Poll, then exchange once for a token |
 | `/api/auth/device/signout` | GET, POST | required | List and revoke paired devices |
 
@@ -194,6 +194,17 @@ plumbing — JSON shape, error shape, auth, CORS, preflight — in
 written to be shown to a person — both clients render it directly rather than
 mapping status codes to their own copy. An unexpected exception is logged in
 full server-side and reduced to a bare 500 on the wire.
+
+**Opening a pairing is rate-limited; nothing else is, on purpose.**
+`POST /api/auth/device` needs no sign-in and writes a row on every call, so it
+allows 10 calls per address per 10 minutes, then answers 429 with
+`Retry-After`. The counter is one atomic upsert into the `rate_limit` table
+(`lib/server/rate-limit.ts`), so it needs no new vendor. The address comes
+from `x-vercel-forwarded-for`, and IPv6 addresses count by /64, because one
+home connection is usually handed a whole /64. The other unauthenticated
+routes only read. Counting their requests in Postgres would add a write to
+each one, costing more than the request it guards, so floods there are a job
+for the edge (Vercel's firewall), not for this table.
 
 **CORS uses a wildcard origin and never sends `Access-Control-Allow-Credentials`.**
 That combination is safe: without the credentials header a browser will not
@@ -345,7 +356,7 @@ swap in three things, which is why `npm test` passes
 | `tests/api-auth.test.ts` | Cookie and bearer both resolve to the user. Unknown, expired and revoked tokens are refused. CORS never sends `Allow-Credentials`. A 500 never leaks a message |
 | `tests/api-cart.test.ts` | One user cannot read or change another's cart. Name and price come only from `product`. Every mutation bumps `version`. The 99 cap applies, dead products drop out, and the merge follows the union/max rule |
 | `tests/api-orders.test.ts` | The price-tampering probe. Another user's order returns 404. The confirmation goes to the account's address. Buying the server cart empties it. Bad input writes nothing |
-| `tests/api-device-auth.test.ts` | The pairing flow end to end. One approval mints one token, owned by the approver. Denied, expired and replayed pairings mint nothing. A user cannot revoke someone else's device |
+| `tests/api-device-auth.test.ts` | The pairing flow end to end. One approval mints one token, owned by the approver. Denied, expired and replayed pairings mint nothing. A user cannot revoke someone else's device. One address cannot open more than 10 pairings per window, an IPv6 /64 counts as one address, and a refused pairing writes nothing |
 | `tests/api-products.test.ts` | The public catalogue: columns, grouping, 404 on an unknown slug |
 
 They were checked by breaking each guarded rule in the source, for example
@@ -364,6 +375,7 @@ dropping `userId` from an ownership `WHERE`, and confirming a test fails.
 | `tests/geo.test.ts` | Country list construction, the region and city cascade, unknown-country handling |
 | `tests/cart-merge.test.ts` | The union/max merge rule, every strategy, normalization of hostile input, idempotence |
 | `tests/tokens.test.ts` | Unbiased pairing-code sampling, code normalization, bearer parsing, SHA-256 hashing, expiry and single-use rules |
+| `tests/rate-limit.test.ts` | Which header the client address comes from, IPv6 /64 bucketing, window start and `Retry-After` arithmetic |
 
 ### What is not covered
 
@@ -406,6 +418,11 @@ PRs are merged with **rebase**, which keeps `master` linear and keeps each
 commit's message. Those messages explain the reasoning behind a change, not
 just the change itself. Keep it that way.
 
+**Every PR ships a short explainer article** in `docs/articles/NNNN-slug.md`,
+listed in [`docs/articles/README.md`](docs/articles/README.md) and linked from
+the PR description. It covers the problem, the decisions and why, the tests,
+and what the PR leaves out, in 300 to 600 words.
+
 **Stacked PRs:** retarget the upper PR to `master` *before* merging the one
 beneath it. Merging deletes the lower branch, and GitHub then closes the PR
 that was based on it rather than retargeting it.
@@ -440,8 +457,11 @@ rated.
    client's authorized redirect URIs.** Forgetting this is the classic reason
    sign-in works locally and fails in production.
 4. Run `npm run db:push` against the production database so the `cart`,
-   `cart_item`, `api_token` and `device_auth_request` tables exist. The app
-   will 500 on any cart request without them.
+   `cart_item`, `api_token`, `device_auth_request` and `rate_limit` tables
+   exist. The app will 500 on any cart request without them, and on every
+   pairing without `rate_limit`. **Push before merging a PR that adds a
+   table:** production deploys the new code the moment it merges, and that
+   code expects the table to be there already.
 
 `AUTH_URL` does double duty now: the device-pairing response uses it to build
 the `/link` URL it tells a phone to open. Behind a proxy or a tunnel the
