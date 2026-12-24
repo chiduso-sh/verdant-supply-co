@@ -342,8 +342,8 @@ providers means changing one function.
 npm test
 ```
 
-351 tests, run by CI on every pull request (see
-[Contributing](#contributing)): 258 unit tests over the pure logic, and 93
+357 tests, run by CI on every pull request (see
+[Contributing](#contributing)): 264 unit tests over the pure logic, and 93
 route-handler tests over the HTTP API.
 
 ### Route-handler tests
@@ -388,13 +388,15 @@ dropping `userId` from an ownership `WHERE`, and confirming a test fails.
 | `tests/device-name.test.ts` | Control, invisible and text-reversing characters are stripped, the cap never splits an emoji, and real names in several scripts survive |
 | `tests/site-metadata.test.ts` | Link previews: absolute URLs, no page shared under another page's address or title, and the image's shape, size and alt text |
 | `tests/product-photos.test.ts` | Every seeded product has a credited photo of the right shape and size, at a URL the shop may show, and old carts' placeholder URLs still load |
+| `tests/legal-pages.test.ts` | The privacy policy covers every database table and names every service that handles personal data, and the footer links to both pages |
 
 ### What is not covered
 
 Stated plainly rather than implied by a coverage number:
 
-- **React components** have no tests. There is no DOM test environment
-  configured; they are covered by `tsc` and a manual pass only.
+- **React components** have no tests, apart from the static `/privacy` and
+  `/terms` pages. There is no DOM test environment configured; the rest are
+  covered by `tsc` and a manual pass only.
 - **The Neon driver itself.** The route tests run on PGlite, not Neon, and
   `db.batch()` is replaced with BEGIN/COMMIT. That is the same all-or-nothing
   behaviour, but not the same code path.
