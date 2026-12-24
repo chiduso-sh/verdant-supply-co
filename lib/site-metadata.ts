@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_URL } from "./site-url";
 
 /**
  * The site-wide metadata, including what a shared link shows on LinkedIn,
@@ -12,7 +13,7 @@ import type { Metadata } from "next";
  */
 export const siteMetadata: Metadata = {
   // Crawlers need absolute URLs. Next resolves relative ones against this.
-  metadataBase: new URL("https://verdant-supply-co.vercel.app"),
+  metadataBase: new URL(SITE_URL),
   title: "Verdant Supply Co. — plants, vessels, care",
   description:
     "A small demo shop: houseplants, hand-thrown vessels, and the tools to keep them alive.",

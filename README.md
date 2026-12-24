@@ -77,6 +77,11 @@ npm run db:seed
 migration files, which is a deliberate trade for a demo of this size. `db:seed`
 upserts 12 products by slug, so it is safe to re-run.
 
+Product photos are `public/products/<slug>.jpg`, and the seed stores their full
+URL on the deployed site. Deploy a new photo before seeding a product that uses
+it, or the shop shows a broken picture. Credits are in
+[`docs/photo-credits.md`](docs/photo-credits.md).
+
 ### 4. Run
 
 ```bash
@@ -337,8 +342,8 @@ providers means changing one function.
 npm test
 ```
 
-344 tests, run by CI on every pull request (see
-[Contributing](#contributing)): 251 unit tests over the pure logic, and 93
+351 tests, run by CI on every pull request (see
+[Contributing](#contributing)): 258 unit tests over the pure logic, and 93
 route-handler tests over the HTTP API.
 
 ### Route-handler tests
@@ -382,6 +387,7 @@ dropping `userId` from an ownership `WHERE`, and confirming a test fails.
 | `tests/rate-limit.test.ts` | Which header the client address comes from, IPv6 /64 bucketing, window start and `Retry-After` arithmetic |
 | `tests/device-name.test.ts` | Control, invisible and text-reversing characters are stripped, the cap never splits an emoji, and real names in several scripts survive |
 | `tests/site-metadata.test.ts` | Link previews: absolute URLs, no page shared under another page's address or title, and the image's shape, size and alt text |
+| `tests/product-photos.test.ts` | Every seeded product has a credited photo of the right shape and size, at a URL the shop may show, and old carts' placeholder URLs still load |
 
 ### What is not covered
 
