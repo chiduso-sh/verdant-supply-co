@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ContactLink, LegalPage, LegalSection } from "@/components/legal-page";
 
 export const metadata: Metadata = {
@@ -103,9 +104,15 @@ export default function PrivacyPage() {
 
       <LegalSection heading="How long we keep it">
         <p>
-          We keep your account, orders and linked devices until you ask us to
-          delete them. Signing a device out ends its access, but its record
-          stays until then.
+          We keep your account, orders and linked devices until you delete your
+          account. Signing a device out ends its access, but its record stays
+          until then.
+        </p>
+        <p>
+          Deleting your account removes all of these from our database straight
+          away. Order confirmations we have already emailed are not recalled,
+          and the services above may keep their own logs and backups for a
+          while.
         </p>
         <p>
           The counts of linking attempts are stored by network address, not by
@@ -115,9 +122,19 @@ export default function PrivacyPage() {
 
       <LegalSection heading="Your choices">
         <p>
-          Email <ContactLink /> to see, correct or delete what we hold about you.
-          Write from the address you sign in with, so we know the account is
-          yours.
+          You can delete your account and everything in it yourself, on{" "}
+          <Link
+            href="/account"
+            className="text-leaf underline underline-offset-2 hover:text-leaf-dark"
+          >
+            your account page
+          </Link>
+          .
+        </p>
+        <p>
+          Email <ContactLink /> to see or correct what we hold about you, or if
+          you can&apos;t sign in to delete it. Write from the address you sign in
+          with, so we know the account is yours.
         </p>
         <p>
           You can also remove the shop&apos;s access to your Google account at
