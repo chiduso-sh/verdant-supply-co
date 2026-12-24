@@ -337,8 +337,8 @@ providers means changing one function.
 npm test
 ```
 
-310 tests, run by CI on every pull request (see
-[Contributing](#contributing)): 229 unit tests over the pure logic, and 81
+344 tests, run by CI on every pull request (see
+[Contributing](#contributing)): 251 unit tests over the pure logic, and 93
 route-handler tests over the HTTP API.
 
 ### Route-handler tests
@@ -381,6 +381,7 @@ dropping `userId` from an ownership `WHERE`, and confirming a test fails.
 | `tests/tokens.test.ts` | Unbiased pairing-code sampling, code normalization, bearer parsing, SHA-256 hashing, expiry and single-use rules |
 | `tests/rate-limit.test.ts` | Which header the client address comes from, IPv6 /64 bucketing, window start and `Retry-After` arithmetic |
 | `tests/device-name.test.ts` | Control, invisible and text-reversing characters are stripped, the cap never splits an emoji, and real names in several scripts survive |
+| `tests/site-metadata.test.ts` | Link previews: absolute URLs, no page shared under another page's address or title, and the image's shape, size and alt text |
 
 ### What is not covered
 
