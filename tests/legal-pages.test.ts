@@ -60,6 +60,13 @@ describe("privacy policy", () => {
   });
 });
 
+describe("deletion", () => {
+  test("the policy and the footer both link to the page that does it", () => {
+    assert.ok(privacyHtml.includes('href="/account"'));
+    assert.ok(readFileSync("app/layout.tsx", "utf8").includes('href="/account"'));
+  });
+});
+
 describe("both pages", () => {
   test("give a contact address", () => {
     for (const html of [privacyHtml, termsHtml]) {

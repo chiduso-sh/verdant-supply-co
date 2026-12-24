@@ -11,3 +11,4 @@ Numbered in the order the PRs were opened.
 | 0004 | [Real product photos](0004-product-photos.md) | [#10](https://github.com/chiduso-sh/verdant-supply-co/pull/10) |
 | 0005 | [A preview image with the real plants](0005-new-preview-image.md) | [#11](https://github.com/chiduso-sh/verdant-supply-co/pull/11) |
 | 0006 | [Privacy policy and terms](0006-privacy-and-terms.md) | [#12](https://github.com/chiduso-sh/verdant-supply-co/pull/12) |
+| 0007 | [Delete my account](0007-delete-my-account.md) | [#13](https://github.com/chiduso-sh/verdant-supply-co/pull/13) |

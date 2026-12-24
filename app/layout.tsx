@@ -65,6 +65,12 @@ export default async function RootLayout({
                   Link a device
                 </Link>
                 <Link
+                  href="/account"
+                  className="transition-colors duration-200 hover:text-ink"
+                >
+                  Account
+                </Link>
+                <Link
                   href="/privacy"
                   className="transition-colors duration-200 hover:text-ink"
                 >

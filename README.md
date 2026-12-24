@@ -140,6 +140,12 @@ order because a mail provider was down would be the worse bug.
 `userId` as part of the query rather than checking after fetching, so guessing
 an order id returns 404 instead of someone else's shipping address.
 
+**Deleting an account is one transaction, orders first.** `order.user_id` is
+`ON DELETE RESTRICT`, so no other code can lose an order by deleting a user.
+`deleteAccount` in `lib/server/account.ts` therefore deletes the orders by name
+and then the user, in one `db.batch()`. Every other table that points at `user`
+cascades. The button is on `/account`.
+
 **Pure logic is separated from I/O.** `lib/cart.ts`, `lib/cart-merge.ts`,
 `lib/checkout.ts`, `lib/geo.ts`, `lib/money.ts`, `lib/order-number.ts`,
 `lib/tokens.ts` and `lib/email-template.ts` have no database, network or
@@ -342,9 +348,9 @@ providers means changing one function.
 npm test
 ```
 
-357 tests, run by CI on every pull request (see
-[Contributing](#contributing)): 264 unit tests over the pure logic, and 93
-route-handler tests over the HTTP API.
+364 tests, run by CI on every pull request (see
+[Contributing](#contributing)): 265 unit tests over the pure logic, and 99
+tests that run the HTTP API and account deletion against a real database.
 
 ### Route-handler tests
 
@@ -357,7 +363,7 @@ swap in three things, which is why `npm test` passes
 `--experimental-test-module-mocks`:
 
 - `@/lib/db`: the PGlite client.
-- `@/auth`: a stub session.
+- `@/auth`: a stub session, and a sign-out that ends it.
 - `@/lib/email`: a recorder instead of Brevo.
 
 | File | Guards |
@@ -367,6 +373,7 @@ swap in three things, which is why `npm test` passes
 | `tests/api-orders.test.ts` | The price-tampering probe. Another user's order returns 404. The confirmation goes to the account's address. Buying the server cart empties it. Bad input writes nothing |
 | `tests/api-device-auth.test.ts` | The pairing flow end to end. One approval mints one token, owned by the approver. Denied, expired and replayed pairings mint nothing. A user cannot revoke someone else's device. One address cannot open more than 10 pairings per window, an IPv6 /64 counts as one address, and a refused pairing writes nothing. A hostile device name is cleaned before it is stored |
 | `tests/api-products.test.ts` | The public catalogue: columns, grouping, 404 on an unknown slug |
+| `tests/account.test.ts` | Deleting an account, through its server action. Every table is back to how it was before the person existed, nobody else loses a row, a failure half-way changes nothing, and it needs a session and the typed word |
 
 They were checked by breaking each guarded rule in the source, for example
 dropping `userId` from an ownership `WHERE`, and confirming a test fails.
@@ -388,7 +395,7 @@ dropping `userId` from an ownership `WHERE`, and confirming a test fails.
 | `tests/device-name.test.ts` | Control, invisible and text-reversing characters are stripped, the cap never splits an emoji, and real names in several scripts survive |
 | `tests/site-metadata.test.ts` | Link previews: absolute URLs, no page shared under another page's address or title, and the image's shape, size and alt text |
 | `tests/product-photos.test.ts` | Every seeded product has a credited photo of the right shape and size, at a URL the shop may show, and old carts' placeholder URLs still load |
-| `tests/legal-pages.test.ts` | The privacy policy covers every database table and names every service that handles personal data, and the footer links to both pages |
+| `tests/legal-pages.test.ts` | The privacy policy covers every database table and names every service that handles personal data, the footer links to both pages, and the policy links to the delete button |
 
 ### What is not covered
 

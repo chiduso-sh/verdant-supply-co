@@ -18,7 +18,8 @@
  * - `@/auth` becomes a stub whose session the test sets with
  *   `signInWithCookie`. Auth.js's own cookie validation is a library concern
  *   and is not what these tests guard. What they guard is what the app does
- *   with the session it is given.
+ *   with the session it is given. Its `signOut` ends that session and records
+ *   where the person would be sent.
  * - `@/lib/email` records each confirmation instead of calling Brevo, so a
  *   test can assert who an email went to.
  *
@@ -103,9 +104,18 @@ export async function startHarness() {
 
   let session: Session = null;
   const sentEmails: SentEmail[] = [];
+  const signOuts: { redirectTo?: string }[] = [];
 
   mock.module("@/lib/db", { exports: { db, schema } });
-  mock.module("@/auth", { exports: { auth: async () => session } });
+  mock.module("@/auth", {
+    exports: {
+      auth: async () => session,
+      signOut: async (options: { redirectTo?: string } = {}) => {
+        session = null;
+        signOuts.push(options);
+      },
+    },
+  });
   mock.module("@/lib/email", {
     exports: {
       sendOrderConfirmation: async (input: SentEmail) => {
@@ -125,10 +135,12 @@ export async function startHarness() {
     db,
     client,
     sentEmails,
+    signOuts,
 
     async reset() {
       session = null;
       sentEmails.length = 0;
+      signOuts.length = 0;
       await client.exec(
         `TRUNCATE ${TABLES.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
       );
