@@ -3,13 +3,10 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
+import { siteMetadata } from "@/lib/site-metadata";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "Verdant Supply Co. — plants, vessels, care",
-  description:
-    "A small demo shop: houseplants, hand-thrown vessels, and the tools to keep them alive.",
-};
+export const metadata: Metadata = siteMetadata;
 
 /**
  * `auth()` here is what tells the cart provider whether it is running against
