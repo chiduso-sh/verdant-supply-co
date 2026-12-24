@@ -39,7 +39,7 @@ export default async function RootLayout({
                   A demo build. No payment is taken and nothing ships.
                 </p>
               </div>
-              <div className="flex items-center gap-5 text-sm text-ink-faint">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-faint">
                 <Link
                   href="/"
                   className="transition-colors duration-200 hover:text-ink"
@@ -63,6 +63,18 @@ export default async function RootLayout({
                   className="transition-colors duration-200 hover:text-ink"
                 >
                   Link a device
+                </Link>
+                <Link
+                  href="/privacy"
+                  className="transition-colors duration-200 hover:text-ink"
+                >
+                  Privacy
+                </Link>
+                <Link
+                  href="/terms"
+                  className="transition-colors duration-200 hover:text-ink"
+                >
+                  Terms
                 </Link>
               </div>
             </div>
