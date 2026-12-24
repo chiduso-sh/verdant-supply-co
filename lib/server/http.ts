@@ -10,26 +10,42 @@ import { CartError } from "@/lib/server/cart";
 import { resolveCaller, type ApiCaller } from "@/lib/server/api-auth";
 
 /**
- * CORS for the native client.
+ * Other origins whose pages may call this API from a browser.
  *
- * A wildcard origin is safe *specifically because* `Access-Control-Allow-
- * Credentials` is never sent. Without it a browser will not attach the
- * Auth.js session cookie to a cross-origin request and will not let the
- * calling page read the response, so a hostile site gains nothing: the only
- * way to authenticate from another origin is a bearer token, which that site
- * has no way to obtain. React Native's fetch is not subject to CORS at all —
- * these headers exist for Expo's web target, which is how the app gets
- * exercised in a browser during development.
+ * One entry: Expo's web target, which is how the mobile app is run in a
+ * browser during development. The website is same-origin and the native app is
+ * not a browser, so CORS applies to neither and neither belongs here.
  *
- * If this ever needs `Allow-Credentials`, the wildcard has to become an
- * explicit origin allowlist at the same moment. The two are not independent.
+ * Entries are compared whole, never by prefix or pattern. A loose match is
+ * how `http://localhost:8081.evil.example` gets in.
  */
-const CORS_HEADERS: Record<string, string> = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-  "access-control-allow-headers": "authorization, content-type",
-  "access-control-max-age": "86400",
-};
+const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
+  "http://localhost:8081",
+]);
+
+/**
+ * CORS headers for this request's origin.
+ *
+ * An origin that is not on the list gets no permission headers, which is how
+ * a browser is told no. `Vary: Origin` is always sent, because the answer
+ * depends on who asked and a cache must not hand one origin's to another.
+ *
+ * `Access-Control-Allow-Credentials` is deliberately absent. Cross-origin
+ * callers authenticate with a bearer token, so the session cookie never needs
+ * to travel.
+ */
+function corsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get("origin");
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) return { vary: "Origin" };
+
+  return {
+    vary: "Origin",
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type",
+    "access-control-max-age": "86400",
+  };
+}
 
 /** An error carrying the status it should become, and any extra headers. */
 export class ApiError extends Error {
@@ -52,7 +68,6 @@ export function json(data: unknown, init: ResponseInit = {}): Response {
       // Carts and orders are per-user and change constantly. Nothing here is
       // ever safe for a shared cache.
       "cache-control": "no-store",
-      ...CORS_HEADERS,
       ...init.headers,
     },
   });
@@ -77,8 +92,8 @@ export function apiError(
 }
 
 /** Preflight. Each route re-exports this so none of them can forget it. */
-export function OPTIONS(): Response {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
+export function OPTIONS(request: Request): Response {
+  return new Response(null, { status: 204, headers: corsHeaders(request) });
 }
 
 /**
@@ -127,7 +142,8 @@ export async function readJsonObject(
 }
 
 /**
- * Wraps a handler so thrown errors become responses.
+ * Wraps a handler so thrown errors become responses, and every response,
+ * error or not, carries the CORS headers for the origin that asked.
  *
  * `ApiError` and `CartError` carry their own status. Anything else is a bug:
  * it is logged in full server-side and reduced to a bare 500 on the wire,
@@ -138,20 +154,30 @@ export function route<Args extends unknown[]>(
   handler: (request: Request, ...args: Args) => Promise<Response>,
 ) {
   return async (request: Request, ...args: Args): Promise<Response> => {
+    let response: Response;
     try {
-      return await handler(request, ...args);
+      response = await handler(request, ...args);
     } catch (error) {
-      if (error instanceof ApiError) {
-        return apiError(error.status, error.message, error.code, error.headers);
-      }
-      if (error instanceof CartError) {
-        return apiError(error.status, error.message);
-      }
-
-      console.error(`[api] ${request.method} ${request.url} failed:`, error);
-      return apiError(500, "Something went wrong on our end.", "internal");
+      response = errorResponse(request, error);
     }
+
+    for (const [name, value] of Object.entries(corsHeaders(request))) {
+      response.headers.set(name, value);
+    }
+    return response;
   };
+}
+
+function errorResponse(request: Request, error: unknown): Response {
+  if (error instanceof ApiError) {
+    return apiError(error.status, error.message, error.code, error.headers);
+  }
+  if (error instanceof CartError) {
+    return apiError(error.status, error.message);
+  }
+
+  console.error(`[api] ${request.method} ${request.url} failed:`, error);
+  return apiError(500, "Something went wrong on our end.", "internal");
 }
 
 /* ---------- Body coercion ---------- */

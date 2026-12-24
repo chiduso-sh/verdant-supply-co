@@ -17,6 +17,7 @@
 import { and, desc, eq, isNull, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { apiTokens, deviceAuthRequests } from "@/lib/db/schema";
+import { cleanDeviceName } from "@/lib/device-name";
 import {
   API_TOKEN_TTL_MS,
   DEVICE_CODE_TTL_MS,
@@ -92,7 +93,7 @@ export async function startPairing(
   await db.insert(deviceAuthRequests).values({
     deviceCodeHash,
     userCode,
-    deviceName: deviceName?.slice(0, 80) ?? null,
+    deviceName: cleanDeviceName(deviceName),
     expiresAt,
   });
 

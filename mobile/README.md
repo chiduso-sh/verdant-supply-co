@@ -34,7 +34,10 @@ npm run typecheck
 
 `npm run web` is genuinely useful beyond convenience — it is how the app gets
 driven in a browser during development, and it is the reason the API sends CORS
-headers at all.
+headers at all. The API allows exactly `http://localhost:8081`, Expo's default
+port. On any other port, or opened as `127.0.0.1`, the browser blocks every
+call. To use another address, add it to
+`ALLOWED_ORIGINS` in the web project's `lib/server/http.ts`.
 
 ## Which server it talks to
 

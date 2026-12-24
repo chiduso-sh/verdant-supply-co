@@ -6,3 +6,4 @@ Numbered in the order the PRs were opened.
 | # | Article | PR |
 | --- | --- | --- |
 | 0001 | [Rate-limiting device pairing](0001-rate-limit-device-pairing.md) | [#7](https://github.com/chiduso-sh/verdant-supply-co/pull/7) |
+| 0002 | [CORS allowlist and cleaner device names](0002-cors-allowlist-and-device-names.md) | [#8](https://github.com/chiduso-sh/verdant-supply-co/pull/8) |
