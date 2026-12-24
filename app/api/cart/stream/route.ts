@@ -113,7 +113,6 @@ export const GET = route(async (request: Request) => {
       connection: "keep-alive",
       // Nginx and some CDNs buffer by default, which would defeat the point.
       "x-accel-buffering": "no",
-      "access-control-allow-origin": "*",
     },
   });
 });

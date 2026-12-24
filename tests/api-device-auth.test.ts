@@ -75,6 +75,19 @@ describe("pairing", () => {
     assert.equal(row.deviceName?.length, 80);
   });
 
+  test("a hostile device name is cleaned before it is stored", async () => {
+    const res = await start({ deviceName: "  Pixel\u0000 \u202E8\n Pro\u200B " });
+    assert.equal(res.status, 201);
+    const [row] = await h.db.select().from(deviceAuthRequests);
+    assert.equal(row.deviceName, "Pixel 8 Pro");
+  });
+
+  test("a device name with nothing readable in it is stored as none", async () => {
+    assert.equal((await start({ deviceName: "\u200B\u3164 --- " })).status, 201);
+    const [row] = await h.db.select().from(deviceAuthRequests);
+    assert.equal(row.deviceName, null);
+  });
+
   test("full flow: pending, approve, exchange once, then the token works", async () => {
     const user = await h.createUser({ email: "phone@example.test" });
     const { deviceCode, userCode } = (await start()).json;
@@ -173,11 +186,11 @@ describe("pairing", () => {
 });
 
 describe("pairing rate limit", () => {
-  const from = (address: string) =>
+  const from = (address: string, headers: Record<string, string> = {}) =>
     call(device.POST, {
       method: "POST",
       path: "/api/auth/device",
-      headers: { "x-vercel-forwarded-for": address },
+      headers: { "x-vercel-forwarded-for": address, ...headers },
       body: { deviceName: "Pixel" },
     });
 
@@ -207,9 +220,10 @@ describe("pairing rate limit", () => {
 
   test("a 429 still carries the CORS headers, so Expo web can read the message", async () => {
     await fillWindow("203.0.113.7");
-    const res = await from("203.0.113.7");
+    const origin = "http://localhost:8081";
+    const res = await from("203.0.113.7", { origin });
     assert.equal(res.status, 429);
-    assert.equal(res.headers.get("access-control-allow-origin"), "*");
+    assert.equal(res.headers.get("access-control-allow-origin"), origin);
   });
 
   test("another address has its own allowance", async () => {

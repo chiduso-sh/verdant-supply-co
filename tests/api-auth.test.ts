@@ -2,9 +2,9 @@
  * Who the API thinks is calling, and the plumbing every route shares.
  *
  * Both credentials (Auth.js cookie, bearer token) have to resolve to the same
- * user. A dead, revoked or made-up token has to be worth nothing, and the
- * CORS headers must never include Allow-Credentials. See lib/server/http.ts
- * for why that last one matters.
+ * user. A dead, revoked or made-up token has to be worth nothing. Only an
+ * allowlisted origin may read a response from a browser, and Allow-Credentials
+ * is never sent. See lib/server/http.ts for why.
  */
 
 import assert from "node:assert/strict";
@@ -16,12 +16,14 @@ import { call, startHarness, type Harness } from "./support/api-harness";
 let h: Harness;
 let me: typeof import("../app/api/me/route");
 let cart: typeof import("../app/api/cart/route");
+let stream: typeof import("../app/api/cart/stream/route");
 let http: typeof import("../lib/server/http");
 
 before(async () => {
   h = await startHarness();
   me = await import("../app/api/me/route");
   cart = await import("../app/api/cart/route");
+  stream = await import("../app/api/cart/stream/route");
   http = await import("../lib/server/http");
 });
 
@@ -113,23 +115,10 @@ describe("caller resolution", () => {
 });
 
 describe("shared plumbing", () => {
-  test("preflight is a 204 with CORS headers and never Allow-Credentials", () => {
-    const res = http.OPTIONS();
-    assert.equal(res.status, 204);
-    assert.equal(res.headers.get("access-control-allow-origin"), "*");
-    // The wildcard origin is safe only while this header is absent. If this
-    // assertion ever has to change, the wildcard has to become an allowlist
-    // in the same commit.
-    assert.equal(res.headers.get("access-control-allow-credentials"), null);
-  });
-
-  test("JSON responses carry CORS, no Allow-Credentials, and no-store", async () => {
+  test("JSON responses are never cached", async () => {
     const user = await h.createUser();
     h.signInWithCookie(user);
-    const res = await call(cart.GET);
-    assert.equal(res.headers.get("access-control-allow-origin"), "*");
-    assert.equal(res.headers.get("access-control-allow-credentials"), null);
-    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal((await call(cart.GET)).headers.get("cache-control"), "no-store");
   });
 
   test("malformed JSON is a 400 bad_json, not a 500", async () => {
@@ -160,5 +149,97 @@ describe("shared plumbing", () => {
       error: "Something went wrong on our end.",
       code: "internal",
     });
+  });
+});
+
+describe("CORS", () => {
+  const EXPO_WEB = "http://localhost:8081";
+
+  /** Origins that look close to the allowed one, plus the usual tricks. */
+  const REFUSED = [
+    "https://evil.example",
+    "http://localhost:3001",
+    "https://localhost:8081",
+    "http://localhost:8081.evil.example",
+    "http://evil.example/http://localhost:8081",
+    "null",
+  ];
+
+  const preflight = (origin?: string) =>
+    http.OPTIONS(
+      new Request("http://shop.test/api/cart", {
+        method: "OPTIONS",
+        headers: origin ? { origin } : {},
+      }),
+    );
+
+  test("an allowed origin is echoed back on preflight and on the response", async () => {
+    const pre = preflight(EXPO_WEB);
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get("access-control-allow-origin"), EXPO_WEB);
+    assert.match(pre.headers.get("access-control-allow-headers") ?? "", /authorization/);
+
+    const res = await call(me.GET, { headers: { origin: EXPO_WEB } });
+    assert.equal(res.headers.get("access-control-allow-origin"), EXPO_WEB);
+  });
+
+  test("any other origin gets no CORS permission at all", async () => {
+    for (const origin of REFUSED) {
+      const pre = preflight(origin);
+      assert.equal(pre.status, 204);
+      const res = await call(me.GET, { headers: { origin } });
+
+      for (const headers of [pre.headers, res.headers]) {
+        assert.equal(headers.get("access-control-allow-origin"), null, origin);
+        assert.equal(headers.get("access-control-allow-headers"), null, origin);
+        assert.equal(headers.get("access-control-allow-methods"), null, origin);
+      }
+    }
+  });
+
+  test("a request with no Origin still works, as the native app sends none", async () => {
+    const user = await h.createUser();
+    const { token } = await h.issueToken(user.id);
+    const res = await call(me.GET, { token });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("access-control-allow-origin"), null);
+  });
+
+  test("every response varies on Origin, so a cache cannot mix them up", async () => {
+    assert.equal(preflight(EXPO_WEB).headers.get("vary"), "Origin");
+    assert.equal(preflight().headers.get("vary"), "Origin");
+    assert.equal((await call(me.GET)).headers.get("vary"), "Origin");
+  });
+
+  test("Allow-Credentials is never sent, even to an allowed origin", async () => {
+    const res = await call(me.GET, { headers: { origin: EXPO_WEB } });
+    assert.equal(res.headers.get("access-control-allow-credentials"), null);
+    assert.equal(
+      preflight(EXPO_WEB).headers.get("access-control-allow-credentials"),
+      null,
+    );
+  });
+
+  test("the cart stream follows the same allowlist", async () => {
+    // It builds its own Response rather than using json(), so it is the one
+    // route that could keep a wildcard by accident.
+    const user = await h.createUser();
+    h.signInWithCookie(user);
+    const open = async (origin: string) => {
+      const abort = new AbortController();
+      const res = await stream.GET(
+        new Request("http://shop.test/api/cart/stream", {
+          headers: { origin },
+          signal: abort.signal,
+        }),
+      );
+      const reader = res.body!.getReader();
+      await reader.read();
+      abort.abort();
+      return res.headers.get("access-control-allow-origin");
+    };
+
+    assert.equal(await open(EXPO_WEB), EXPO_WEB);
+    assert.equal(await open("https://evil.example"), null);
   });
 });

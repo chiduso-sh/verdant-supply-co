@@ -206,14 +206,18 @@ routes only read. Counting their requests in Postgres would add a write to
 each one, costing more than the request it guards, so floods there are a job
 for the edge (Vercel's firewall), not for this table.
 
-**CORS uses a wildcard origin and never sends `Access-Control-Allow-Credentials`.**
-That combination is safe: without the credentials header a browser will not
-attach the session cookie to a cross-origin request and will not let the
-calling page read the response, so the only way to authenticate from another
-origin is a bearer token an attacker has no way to obtain. The headers exist
-for Expo's web target during development — React Native's `fetch` is not
-subject to CORS at all. **If this ever needs `Allow-Credentials`, the wildcard
-must become an explicit allowlist in the same commit.**
+**CORS is an allowlist, and `Access-Control-Allow-Credentials` is never sent.**
+`ALLOWED_ORIGINS` in `lib/server/http.ts` has one entry,
+`http://localhost:8081`: Expo's web target, used during development. The
+website is same-origin and React Native's `fetch` is not subject to CORS, so
+neither needs an entry. Any other origin gets no permission headers. `route()`
+applies this to every response, errors included. A web build of the app hosted
+anywhere else, or Expo on another port, needs its origin added there.
+
+**Device names are cleaned before they are stored.** They come from an
+unauthenticated request and are shown on `/link`, so `lib/device-name.ts`
+strips control, invisible and text-reversing characters and caps the length.
+It cannot judge meaning: a name is a label, never proof of which device it is.
 
 ## Mobile authentication
 
@@ -353,10 +357,10 @@ swap in three things, which is why `npm test` passes
 
 | File | Guards |
 | --- | --- |
-| `tests/api-auth.test.ts` | Cookie and bearer both resolve to the user. Unknown, expired and revoked tokens are refused. CORS never sends `Allow-Credentials`. A 500 never leaks a message |
+| `tests/api-auth.test.ts` | Cookie and bearer both resolve to the user. Unknown, expired and revoked tokens are refused. Only the allowlisted origin gets CORS headers, on every kind of response, and `Allow-Credentials` is never sent. A 500 never leaks a message |
 | `tests/api-cart.test.ts` | One user cannot read or change another's cart. Name and price come only from `product`. Every mutation bumps `version`. The 99 cap applies, dead products drop out, and the merge follows the union/max rule |
 | `tests/api-orders.test.ts` | The price-tampering probe. Another user's order returns 404. The confirmation goes to the account's address. Buying the server cart empties it. Bad input writes nothing |
-| `tests/api-device-auth.test.ts` | The pairing flow end to end. One approval mints one token, owned by the approver. Denied, expired and replayed pairings mint nothing. A user cannot revoke someone else's device. One address cannot open more than 10 pairings per window, an IPv6 /64 counts as one address, and a refused pairing writes nothing |
+| `tests/api-device-auth.test.ts` | The pairing flow end to end. One approval mints one token, owned by the approver. Denied, expired and replayed pairings mint nothing. A user cannot revoke someone else's device. One address cannot open more than 10 pairings per window, an IPv6 /64 counts as one address, and a refused pairing writes nothing. A hostile device name is cleaned before it is stored |
 | `tests/api-products.test.ts` | The public catalogue: columns, grouping, 404 on an unknown slug |
 
 They were checked by breaking each guarded rule in the source, for example
@@ -376,6 +380,7 @@ dropping `userId` from an ownership `WHERE`, and confirming a test fails.
 | `tests/cart-merge.test.ts` | The union/max merge rule, every strategy, normalization of hostile input, idempotence |
 | `tests/tokens.test.ts` | Unbiased pairing-code sampling, code normalization, bearer parsing, SHA-256 hashing, expiry and single-use rules |
 | `tests/rate-limit.test.ts` | Which header the client address comes from, IPv6 /64 bucketing, window start and `Retry-After` arithmetic |
+| `tests/device-name.test.ts` | Control, invisible and text-reversing characters are stripped, the cap never splits an emoji, and real names in several scripts survive |
 
 ### What is not covered
 
